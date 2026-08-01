@@ -20,7 +20,7 @@ export function NeptuneModel({ scale, position }: ModelProps) {
   useFrame((_state, delta) => {
     if (isPaused) return;
     // Neptune axial rotation (period ~16.1 hours)
-    modelRef.current.rotation.y += delta * 1.5 * 0.5 * speedMultiplier;
+    modelRef.current.rotation.y += delta * 10.78 * 0.5 * speedMultiplier;
   });
 
   return (

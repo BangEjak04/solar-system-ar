@@ -8,12 +8,18 @@ import { useState, useMemo } from "react";
 import { planetConfigs, moonData } from "@/lib/planet-data";
 import { AlertCircle, CheckCircle, RotateCcw, X, Scan } from "lucide-react";
 import { DebugConsole } from "../debug-console";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../ui/card";
+
+const posHelper = new Vector3();
+const quatHelper = new Quaternion();
+const scaleHelper = new Vector3();
 
 export function ARDomOverlay() {
   const arIsPlaced = useSpaceStore((state) => state.arIsPlaced);
   const arHasSurface = useSpaceStore((state) => state.arHasSurface);
   const arScale = useSpaceStore((state) => state.arScale);
   const arMode = useSpaceStore((state) => state.arMode);
+  const xrSessionMode = useSpaceStore((state) => state.xrSessionMode);
   const selectedPlanetId = useSpaceStore((state) => state.selectedPlanetId);
   const setArIsPlaced = useSpaceStore((state) => state.setArIsPlaced);
   const setArScale = useSpaceStore((state) => state.setArScale);
@@ -33,12 +39,9 @@ export function ARDomOverlay() {
     e.stopPropagation();
     const matrix = hitTestMatrices["none"];
     if (matrix) {
-      const pos = new Vector3();
-      const quat = new Quaternion();
-      const scale = new Vector3();
-      matrix.decompose(pos, quat, scale);
-      setArPlacedPosition([pos.x, pos.y, pos.z]);
-      setArPlacedQuaternion([quat.x, quat.y, quat.z, quat.w]);
+      matrix.decompose(posHelper, quatHelper, scaleHelper);
+      setArPlacedPosition([posHelper.x, posHelper.y, posHelper.z]);
+      setArPlacedQuaternion([quatHelper.x, quatHelper.y, quatHelper.z, quatHelper.w]);
       setArIsPlaced(true);
     }
   };
@@ -55,9 +58,13 @@ export function ARDomOverlay() {
         {/* Top Area: Bar + Alert Prompt (leaves center of screen clear for reticle) */}
         <div className="w-full flex flex-col gap-4 pointer-events-auto">
           <div className="w-full flex justify-between items-center">
-            <div className="bg-background/90 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-border flex items-center gap-2 shadow-lg">
-              <Scan className="size-4 text-cyan-400 animate-pulse" />
-              <span className="text-xs font-semibold tracking-wider">MODE AR</span>
+            <div className={`bg-background/90 backdrop-blur-md px-3.5 py-1.5 rounded-full border flex items-center gap-2 shadow-lg ${
+              xrSessionMode === "immersive-vr" ? "border-purple-500/30 text-purple-400" : "border-border"
+            }`}>
+              <Scan className={`size-4 animate-pulse ${xrSessionMode === "immersive-vr" ? "text-purple-400" : "text-cyan-400"}`} />
+              <span className={`text-xs font-semibold tracking-wider ${xrSessionMode !== "immersive-vr" ? "text-cyan-400" : ""}`}>
+                {xrSessionMode === "immersive-vr" ? "MODE VR" : "MODE AR"}
+              </span>
             </div>
             
             <Button
@@ -108,15 +115,17 @@ export function ARDomOverlay() {
             
             {/* Planet Info Card in AR Mode (Only visible in planet AR mode) */}
             {arMode === "planet" && selectedPlanet && arIsPlaced && (
-              <div 
-                className="w-full bg-background/90 backdrop-blur-md border border-border rounded-2xl p-4 shadow-2xl flex flex-col gap-2.5 animate-in slide-in-from-bottom duration-300 text-foreground"
+              <Card 
+                className="w-full bg-background/90 backdrop-blur-md border border-border rounded-2xl shadow-2xl flex flex-col gap-2.5 animate-in slide-in-from-bottom duration-300 text-foreground py-0"
                 onPointerDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
               >
-                <div className="flex justify-between items-center border-b border-border pb-1.5 text-left">
+                <CardHeader className="flex flex-row justify-between items-center border-b border-border pb-2 text-left pt-4 px-4 gap-2">
                   <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-cyan-400 truncate">{selectedPlanet.name}</h3>
-                    <p className="text-[10px] text-muted-foreground italic truncate">{selectedPlanet.scientificName} • {selectedPlanet.type}</p>
+                    <CardTitle className={`text-sm font-bold truncate leading-snug ${
+                      xrSessionMode === "immersive-vr" ? "text-purple-400" : "text-cyan-400"
+                    }`}>{selectedPlanet.name}</CardTitle>
+                    <CardDescription className="text-[10px] text-muted-foreground italic truncate leading-snug">{selectedPlanet.scientificName} • {selectedPlanet.type}</CardDescription>
                   </div>
                   <Button
                     variant="outline"
@@ -129,10 +138,10 @@ export function ARDomOverlay() {
                   >
                     {showInfo ? "Sembunyikan" : "Tampilkan Info"}
                   </Button>
-                </div>
+                </CardHeader>
                 
                 {showInfo && (
-                  <div className="max-h-[22vh] overflow-y-auto space-y-3 pr-1 text-foreground/90 no-scrollbar text-left">
+                  <CardContent className="max-h-[22vh] overflow-y-auto space-y-3 pr-1 text-foreground/90 no-scrollbar text-left pb-4 pt-1 px-4">
                     <p className="text-xs leading-relaxed">{selectedPlanet.description}</p>
                     
                     <div className="grid grid-cols-2 gap-2 text-[10px] border-t border-border pt-2 font-mono">
@@ -149,21 +158,25 @@ export function ARDomOverlay() {
                         <span className="font-semibold text-foreground">{selectedPlanet.distanceFromSun}</span>
                       </div>
                     </div>
-                  </div>
+                  </CardContent>
                 )}
-              </div>
+              </Card>
             )}
             
             {/* Model Scaling Slider (visible when scanning surface or placed) */}
             {(arHasSurface || arIsPlaced) && (
-              <div 
-                className="w-full bg-background/90 backdrop-blur-md border border-border rounded-2xl p-3 flex flex-col gap-2 shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-300 text-foreground"
+              <Card 
+                className="w-full bg-background/90 backdrop-blur-md border border-border rounded-2xl p-3 flex flex-col gap-2 shadow-lg animate-in fade-in slide-in-from-bottom-2 duration-300 text-foreground py-3"
                 onPointerDown={(e) => e.stopPropagation()}
                 onTouchStart={(e) => e.stopPropagation()}
               >
-                <div className="flex justify-between items-center text-[10px] font-bold tracking-wider text-cyan-400">
+                <div className={`flex justify-between items-center text-[10px] font-bold tracking-wider ${
+                  xrSessionMode === "immersive-vr" ? "text-purple-400" : "text-cyan-400"
+                }`}>
                   <span>SKALA MODEL</span>
-                  <span className="bg-cyan-500/15 px-2 py-0.5 rounded text-cyan-300 font-mono">
+                  <span className={`px-2 py-0.5 rounded font-mono ${
+                    xrSessionMode === "immersive-vr" ? "bg-purple-500/15 text-purple-300" : "bg-cyan-500/15 text-cyan-300"
+                  }`}>
                     {Math.round(arScale * 100)}%
                   </span>
                 </div>
@@ -174,9 +187,11 @@ export function ARDomOverlay() {
                   step="0.05"
                   value={arScale}
                   onChange={(e) => setArScale(parseFloat(e.target.value))}
-                  className="w-full h-1 bg-border rounded-lg appearance-none cursor-pointer accent-cyan-400 focus:outline-none"
+                  className={`w-full h-1 bg-border rounded-lg appearance-none cursor-pointer focus:outline-none ${
+                    xrSessionMode === "immersive-vr" ? "accent-purple-400" : "accent-cyan-400"
+                  }`}
                 />
-              </div>
+              </Card>
             )}
 
             {arHasSurface && !arIsPlaced && (

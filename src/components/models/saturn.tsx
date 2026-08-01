@@ -4,7 +4,7 @@ import { SaturnMap, SaturnRingMap } from "@/assets/textures";
 import type { ModelProps } from "@/types/planet";
 import { useTexture } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh } from "three";
 import { useSpaceStore, getSpeedMultiplier } from "@/lib/store";
 
@@ -56,6 +56,13 @@ function PolarRingGeometry({ innerRadius, outerRadius, thetaSegments = 64 }: Pol
     return geo;
   }, [innerRadius, outerRadius, thetaSegments]);
 
+  // Clean up GPU buffer allocation on unmount/re-memoization
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+    };
+  }, [geometry]);
+
   return <primitive object={geometry} attach="geometry" />;
 }
 
@@ -71,7 +78,7 @@ export function SaturnModel({ scale, position }: ModelProps) {
   useFrame((_state, delta) => {
     if (isPaused) return;
     // Saturn axial rotation (fast spin, period ~10.7 hours)
-    modelRef.current.rotation.y += delta * 2.2 * 0.5 * speedMultiplier;
+    modelRef.current.rotation.y += delta * 16.24 * 0.5 * speedMultiplier;
   });
 
   return (

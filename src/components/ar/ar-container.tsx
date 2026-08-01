@@ -4,8 +4,8 @@ import { Group, Vector3, Quaternion } from "three";
 import { useSpaceStore } from "@/lib/store";
 import { hitTestMatrices } from "@/App";
 import { Reticle } from "./recticle";
-import { SolarSystem } from "../solar-system";
-import { planetConfigs } from "@/lib/planet-data";
+import { SolarSystem, XRPlanetInfoPanel } from "../solar-system";
+import { planetConfigs, moonData } from "@/lib/planet-data";
 import { MoonModel } from "../models/moon";
 import { ARGestureController } from "./ar-gesture-controller";
 
@@ -17,8 +17,12 @@ export function ARContainer() {
   const arScale = useSpaceStore((state) => state.arScale);
   const arPlacedPosition = useSpaceStore((state) => state.arPlacedPosition);
   const arPlacedQuaternion = useSpaceStore((state) => state.arPlacedQuaternion);
+  const arHasSurface = useSpaceStore((state) => state.arHasSurface);
 
   const setArHasSurface = useSpaceStore((state) => state.setArHasSurface);
+  const setArPlacedPosition = useSpaceStore((state) => state.setArPlacedPosition);
+  const setArPlacedQuaternion = useSpaceStore((state) => state.setArPlacedQuaternion);
+  const setArIsPlaced = useSpaceStore((state) => state.setArIsPlaced);
 
   // Position, quaternion, and scale helpers for matrix decomposition
   const posHelper = useRef(new Vector3());
@@ -53,6 +57,18 @@ export function ARContainer() {
     }
   });
 
+  const handlePlace = () => {
+    if (!arHasSurface) return;
+    const matrix = hitTestMatrices["none"];
+    if (matrix) {
+      matrix.decompose(posHelper.current, quatHelper.current, scaleHelper.current);
+
+      setArPlacedPosition([posHelper.current.x, posHelper.current.y, posHelper.current.z]);
+      setArPlacedQuaternion([quatHelper.current.x, quatHelper.current.y, quatHelper.current.z, quatHelper.current.w]);
+      setArIsPlaced(true);
+    }
+  };
+
   const renderContent = () => {
     // If not placed, scale to 0.0001 to pre-warm GPU textures/shaders without visible rendering
     const placementScale = arIsPlaced ? 1.0 : 0.0001;
@@ -72,6 +88,9 @@ export function ARContainer() {
         return (
           <group scale={[moonScaleVal, moonScaleVal, moonScaleVal]} position={[0, 0.1, 0]}>
             <MoonModel scale={0.5} />
+            {arIsPlaced && (
+              <XRPlanetInfoPanel planet={moonData} size={0.5} />
+            )}
           </group>
         );
       }
@@ -84,6 +103,9 @@ export function ARContainer() {
         return (
           <group scale={[planetScaleVal, planetScaleVal, planetScaleVal]} position={[0, 0.1, 0]}>
             <Model scale={config.size} />
+            {arIsPlaced && (
+              <XRPlanetInfoPanel planet={config.info} size={config.size} />
+            )}
           </group>
         );
       }
@@ -102,6 +124,21 @@ export function ARContainer() {
 
       {/* Touch drag and pinch gesture controller */}
       <ARGestureController />
+
+      {/* Invisible click target to place the model on Quest controllers / click anywhere */}
+      {!arIsPlaced && arHasSurface && (
+        <mesh
+          rotation={[-Math.PI / 2, 0, 0]}
+          position={[0, -1.5, 0]}
+          onClick={(e) => {
+            e.stopPropagation();
+            handlePlace();
+          }}
+        >
+          <planeGeometry args={[200, 200]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
 
       {/* The actual model group */}
       <group ref={groupRef} visible={true}>

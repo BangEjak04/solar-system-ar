@@ -19,8 +19,8 @@ export function MercuryModel({ scale, position }: ModelProps) {
 
   useFrame((_state, delta) => {
     if (isPaused) return;
-    // Mercury axis rotation (slow rotation, period ~59 Earth days)
-    modelRef.current.rotation.y += delta * 0.017 * 0.5 * speedMultiplier;
+    // Mercury axis rotation (slow rotation, period ~59 Earth days, 3:2 resonance)
+    modelRef.current.rotation.y += delta * 1.245 * 0.5 * speedMultiplier;
   });
 
   return (

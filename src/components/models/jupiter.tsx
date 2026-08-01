@@ -20,7 +20,7 @@ export function JupiterModel({ scale, position }: ModelProps) {
   useFrame((_state, delta) => {
     if (isPaused) return;
     // Jupiter axial rotation (very fast, period ~9.9 hours)
-    modelRef.current.rotation.y += delta * 2.4 * 0.5 * speedMultiplier;
+    modelRef.current.rotation.y += delta * 17.74 * 0.5 * speedMultiplier;
   });
 
   return (

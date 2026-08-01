@@ -7,15 +7,21 @@ import { Mesh, Matrix4 } from "three";
 import { BufferGeometryUtils } from "three/examples/jsm/Addons.js";
 import { useSpaceStore } from "@/lib/store";
 
-const ReticleMesh = forwardRef<Mesh, ThreeElements["mesh"]>((props, ref) => {
-  // Create a clean ring + center dot geometry
-  const geometry_merged = BufferGeometryUtils.mergeGeometries([
-    new THREE.RingGeometry(0.08, 0.10, 32),
-    new THREE.CircleGeometry(0.015, 16),
-  ]).rotateX(-Math.PI * 0.5);
+// Instantiate reticle geometry once at module level to avoid memory leaks
+const ringGeo = new THREE.RingGeometry(0.08, 0.10, 32);
+const circleGeo = new THREE.CircleGeometry(0.015, 16);
+const RETICLE_GEOMETRY = BufferGeometryUtils.mergeGeometries([
+  ringGeo,
+  circleGeo,
+]).rotateX(-Math.PI * 0.5);
 
+// Clean up temporary construction geometries
+ringGeo.dispose();
+circleGeo.dispose();
+
+const ReticleMesh = forwardRef<Mesh, ThreeElements["mesh"]>((props, ref) => {
   return (
-    <mesh ref={ref} geometry={geometry_merged} {...props}>
+    <mesh ref={ref} geometry={RETICLE_GEOMETRY} {...props}>
       <meshBasicMaterial side={THREE.DoubleSide} color="#00ffcc" transparent opacity={0.8} />
     </mesh>
   );

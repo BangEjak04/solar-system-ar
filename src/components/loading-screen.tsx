@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import * as textures from "@/assets/textures";
 import { Button } from "./ui/button";
+import { Card } from "./ui/card";
 import { Sparkles, Globe } from "lucide-react";
 
 interface LoadingScreenProps {
@@ -16,7 +17,7 @@ export function LoadingScreen({ onStart }: LoadingScreenProps) {
 
   useEffect(() => {
     const assetUrls = Object.values(textures).filter(
-      (url) => typeof url === "string"
+      (url) => typeof url === "string",
     );
     const total = assetUrls.length;
     let loadedCount = 0;
@@ -40,7 +41,7 @@ export function LoadingScreen({ onStart }: LoadingScreenProps) {
               // Update text periodically based on progress
               const textIndex = Math.min(
                 Math.floor((loadedCount / (total || 1)) * loadingTexts.length),
-                loadingTexts.length - 1
+                loadingTexts.length - 1,
               );
               setActiveText(loadingTexts[textIndex]);
 
@@ -73,7 +74,7 @@ export function LoadingScreen({ onStart }: LoadingScreenProps) {
               loadedCount++;
               setProgress(Math.round((loadedCount / total) * 100));
             }
-          })
+          }),
         );
 
         setIsLoaded(true);
@@ -85,10 +86,10 @@ export function LoadingScreen({ onStart }: LoadingScreenProps) {
         const interval = setInterval(() => {
           currentProgress += 5;
           setProgress(Math.min(currentProgress, 100));
-          
+
           const textIndex = Math.min(
             Math.floor((currentProgress / 100) * loadingTexts.length),
-            loadingTexts.length - 1
+            loadingTexts.length - 1,
           );
           setActiveText(loadingTexts[textIndex]);
 
@@ -106,7 +107,6 @@ export function LoadingScreen({ onStart }: LoadingScreenProps) {
 
   return (
     <div className="relative h-full w-full bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-950 via-slate-900 to-black flex flex-col items-center justify-center text-white overflow-hidden font-sans select-none">
-      
       {/* Decorative Orbits in Background */}
       <div className="absolute inset-0 pointer-events-none opacity-20">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] rounded-full border border-dashed border-cyan-500/35 animate-[spin_60s_linear_infinite]" />
@@ -115,8 +115,7 @@ export function LoadingScreen({ onStart }: LoadingScreenProps) {
       </div>
 
       {/* Glassmorphic Container Card */}
-      <div className="z-10 w-11/12 max-w-lg p-8 md:p-12 rounded-3xl bg-black/40 backdrop-blur-xl border border-white/10 shadow-2xl flex flex-col items-center text-center animate-in fade-in zoom-in-95 duration-700">
-        
+      <Card className="z-10 w-11/12 max-w-lg p-8 md:p-12 rounded-3xl bg-black/40 backdrop-blur-xl border border-white/10 shadow-2xl flex flex-col items-center text-center animate-in fade-in zoom-in-95 duration-700 py-8 md:py-12 px-8 md:px-12 gap-0 ring-0">
         {/* Pulsing Planet Logo */}
         <div className="relative flex items-center justify-center w-20 h-20 rounded-full bg-gradient-to-tr from-cyan-500 to-indigo-600 shadow-[0_0_40px_rgba(6,182,212,0.4)] mb-8 animate-pulse">
           <Globe className="size-10 text-white animate-[spin_20s_linear_infinite]" />
@@ -125,12 +124,13 @@ export function LoadingScreen({ onStart }: LoadingScreenProps) {
 
         {/* Title */}
         <h1 className="text-4xl md:text-5xl font-extrabold tracking-wider bg-gradient-to-r from-cyan-300 via-blue-400 to-indigo-400 bg-clip-text text-transparent drop-shadow-[0_2px_10px_rgba(6,182,212,0.25)]">
-          SISTEM SURYA AR
+          SOLAR SYSTEM EDU
         </h1>
-        
+
         {/* Description */}
         <p className="text-sm md:text-base text-slate-400 font-light mt-3 tracking-wide leading-relaxed">
-          Jelajahi keajaiban tata surya dalam visual 3D interaktif dan Augmented Reality
+          Jelajahi keajaiban tata surya dalam visual 3D interaktif dan Augmented
+          Reality
         </p>
 
         {/* Progress Bar & Status */}
@@ -167,7 +167,7 @@ export function LoadingScreen({ onStart }: LoadingScreenProps) {
         <div className="mt-8 text-[10px] text-slate-500 uppercase tracking-widest font-mono">
           Powered by WebXR & Three.js
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

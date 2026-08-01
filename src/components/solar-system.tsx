@@ -10,10 +10,20 @@ import {
   InstancedMesh,
   Object3D,
 } from "three";
-import { Line, Stars, OrbitControls } from "@react-three/drei";
-import { planetConfigs } from "@/lib/planet-data";
+import { Line, Stars, OrbitControls, Text } from "@react-three/drei";
+import { planetConfigs, moonData } from "@/lib/planet-data";
 import { useSpaceStore, getSpeedMultiplier } from "@/lib/store";
 import { MoonModel } from "@/components/models/moon";
+import type { PlanetData } from "@/types/planet";
+import { xrStore } from "@/lib/xr-store";
+
+// Reusable Vector3 helpers for per-frame animation loops (prevents Garbage Collection micro-stutters)
+const targetPosHelper = new Vector3();
+const oldTargetHelper = new Vector3();
+const deltaTargetHelper = new Vector3();
+const dirHelper = new Vector3();
+const desiredCamPosHelper = new Vector3();
+const originHelper = new Vector3(0, 0, 0);
 
 interface OrbitLineProps {
   radius: number;
@@ -166,27 +176,44 @@ function AsteroidBelt({
   // Temporary Object3D to compute instance matrices
   const tempObj = useMemo(() => new Object3D(), []);
 
-  useFrame((_state, delta) => {
-    if (!meshRef.current) return;
+  // Store mutable animation state in a ref to satisfy React immutability rules for useMemo
+  const dynamicStateRef = useRef<{ angles: Float32Array; rotYs: Float32Array } | null>(null);
 
-    asteroids.forEach((ast, i) => {
+  useEffect(() => {
+    const len = asteroids.length;
+    const angles = new Float32Array(len);
+    const rotYs = new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      angles[i] = asteroids[i].angle;
+      rotYs[i] = asteroids[i].rotY;
+    }
+    dynamicStateRef.current = { angles, rotYs };
+  }, [asteroids]);
+
+  useFrame((_state, delta) => {
+    if (!meshRef.current || !dynamicStateRef.current) return;
+
+    const len = asteroids.length;
+    const { angles, rotYs } = dynamicStateRef.current;
+    for (let i = 0; i < len; i++) {
+      const ast = asteroids[i];
       // Rotate orbital position if not paused
       if (!isPaused) {
-        ast.angle += delta * ast.speed * 0.05 * speedMultiplier;
-        ast.rotY += delta * ast.spinSpeed * 0.2 * speedMultiplier;
+        angles[i] += delta * ast.speed * 0.05 * speedMultiplier;
+        rotYs[i] += delta * ast.spinSpeed * 0.2 * speedMultiplier;
       }
 
       // Update position
-      const x = Math.cos(ast.angle) * ast.radius;
-      const z = Math.sin(ast.angle) * ast.radius;
+      const x = Math.cos(angles[i]) * ast.radius;
+      const z = Math.sin(angles[i]) * ast.radius;
 
       tempObj.position.set(x, ast.y, z);
-      tempObj.rotation.set(ast.rotX, ast.rotY, ast.rotZ);
+      tempObj.rotation.set(ast.rotX, rotYs[i], ast.rotZ);
       tempObj.scale.set(ast.scaleX, ast.scaleY, ast.scaleZ);
 
       tempObj.updateMatrix();
       meshRef.current.setMatrixAt(i, tempObj.matrix);
-    });
+    }
 
     meshRef.current.instanceMatrix.needsUpdate = true;
   });
@@ -195,12 +222,247 @@ function AsteroidBelt({
     <instancedMesh
       ref={meshRef}
       args={[undefined, undefined, count]}
-      castShadow
-      receiveShadow
     >
       <dodecahedronGeometry args={[1, 0]} />
       <meshStandardMaterial color={color} roughness={0.9} metalness={0.1} />
     </instancedMesh>
+  );
+}
+
+function XRButton({ 
+  position, 
+  text, 
+  onClick, 
+  color = "#22d3ee" 
+}: { 
+  position: [number, number, number]; 
+  text: string; 
+  onClick: () => void; 
+  color?: string; 
+}) {
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <group 
+      position={position}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+      }}
+      onPointerOut={(e) => {
+        e.stopPropagation();
+        setHovered(false);
+      }}
+    >
+      {/* Button Background */}
+      <mesh>
+        <planeGeometry args={[0.5, 0.22]} />
+        <meshBasicMaterial 
+          color={hovered ? color : "#1e293b"} 
+          opacity={0.8} 
+          transparent 
+          depthWrite={false}
+        />
+      </mesh>
+      
+      {/* Button Border */}
+      <mesh position={[0, 0, 0.005]}>
+        <planeGeometry args={[0.52, 0.24]} />
+        <meshBasicMaterial 
+          color={color} 
+          wireframe 
+          transparent 
+          opacity={hovered ? 0.9 : 0.4} 
+        />
+      </mesh>
+
+      {/* Button Text */}
+      <Text
+        position={[0, 0, 0.01]}
+        fontSize={0.07}
+        color={hovered ? "#0f172a" : color}
+        anchorX="center"
+        anchorY="middle"
+        fontWeight="bold"
+      >
+        {text}
+      </Text>
+    </group>
+  );
+}
+
+export function XRPlanetInfoPanel({ planet, size }: { planet: PlanetData; size: number }) {
+  const panelRef = useRef<Group>(null);
+  const arScale = useSpaceStore((state) => state.arScale);
+  const setArScale = useSpaceStore((state) => state.setArScale);
+  const isPaused = useSpaceStore((state) => state.isPaused);
+  const setIsPaused = useSpaceStore((state) => state.setIsPaused);
+
+  // Billboarding: make the panel always face the camera
+  useFrame((state) => {
+    if (panelRef.current) {
+      panelRef.current.quaternion.copy(state.camera.quaternion);
+    }
+  });
+
+  // Calculate vertical offset above the planet
+  const yOffset = size * 1.5 + 0.8;
+
+  return (
+    <group ref={panelRef} position={[0, yOffset, 0]} scale={[1.2, 1.2, 1.2]}>
+      {/* Background Board */}
+      <mesh position={[0, 0, -0.01]}>
+        <planeGeometry args={[2.8, 1.6]} />
+        <meshBasicMaterial 
+          color="#030712" 
+          opacity={0.8} 
+          transparent 
+          depthWrite={false}
+          side={DoubleSide}
+        />
+      </mesh>
+
+      {/* Hologram Border */}
+      <mesh position={[0, 0, 0]}>
+        <planeGeometry args={[2.84, 1.64]} />
+        <meshBasicMaterial 
+          color="#06b6d4" 
+          wireframe 
+          transparent 
+          opacity={0.4} 
+        />
+      </mesh>
+
+      {/* Glow Line Indicator connecting to planet */}
+      <mesh position={[0, -0.9, -0.01]} rotation={[0, 0, Math.PI / 2]}>
+        <planeGeometry args={[0.2, 0.02]} />
+        <meshBasicMaterial color="#06b6d4" transparent opacity={0.6} />
+      </mesh>
+
+      {/* Text Elements */}
+      <group position={[-1.3, 0.6, 0.01]}>
+        {/* Planet Name */}
+        <Text
+          fontSize={0.2}
+          color="#22d3ee"
+          anchorX="left"
+          anchorY="top"
+          fontWeight="bold"
+        >
+          {planet.name.toUpperCase()}
+        </Text>
+
+        {/* Scientific Name */}
+        <Text
+          position={[0, -0.22, 0]}
+          fontSize={0.1}
+          color="#94a3b8"
+          anchorX="left"
+          anchorY="top"
+          fontStyle="italic"
+        >
+          {planet.scientificName} • {planet.type}
+        </Text>
+
+        {/* Stats Grid */}
+        <group position={[0, -0.45, 0]}>
+          {/* Diameter */}
+          <Text
+            fontSize={0.08}
+            color="#64748b"
+            anchorX="left"
+            anchorY="top"
+          >
+            DIAMETER
+          </Text>
+          <Text
+            position={[0, -0.1, 0]}
+            fontSize={0.1}
+            color="#f1f5f9"
+            anchorX="left"
+            anchorY="top"
+          >
+            {planet.diameter}
+          </Text>
+
+          {/* Temperature */}
+          <Text
+            position={[1.3, 0, 0]}
+            fontSize={0.08}
+            color="#64748b"
+            anchorX="left"
+            anchorY="top"
+          >
+            SUHU
+          </Text>
+          <Text
+            position={[1.3, -0.1, 0]}
+            fontSize={0.1}
+            color="#f1f5f9"
+            anchorX="left"
+            anchorY="top"
+          >
+            {planet.temperature}
+          </Text>
+
+          {/* Orbit Distance */}
+          <Text
+            position={[0, -0.3, 0]}
+            fontSize={0.08}
+            color="#64748b"
+            anchorX="left"
+            anchorY="top"
+          >
+            JARAK ORBIT
+          </Text>
+          <Text
+            position={[0, -0.4, 0]}
+            fontSize={0.1}
+            color="#f1f5f9"
+            anchorX="left"
+            anchorY="top"
+          >
+            {planet.distanceFromSun}
+          </Text>
+        </group>
+      </group>
+
+      {/* Interactive 3D Control Buttons */}
+      <group position={[0, -0.55, 0.01]}>
+        {/* Scale Down (-) */}
+        <XRButton 
+          position={[-0.9, 0, 0]} 
+          text="SKALA -" 
+          color="#06b6d4"
+          onClick={() => setArScale(Math.max(0.01, arScale - 0.1))} 
+        />
+        {/* Scale Up (+) */}
+        <XRButton 
+          position={[-0.3, 0, 0]} 
+          text="SKALA +" 
+          color="#06b6d4"
+          onClick={() => setArScale(Math.min(100.0, arScale + 0.1))} 
+        />
+        {/* Pause / Play */}
+        <XRButton 
+          position={[0.3, 0, 0]} 
+          text={isPaused ? "PUTAR" : "PAUSE"} 
+          color="#10b981"
+          onClick={() => setIsPaused(!isPaused)} 
+        />
+        {/* Exit Session */}
+        <XRButton 
+          position={[0.9, 0, 0]} 
+          text="KELUAR" 
+          color="#ef4444"
+          onClick={() => xrStore.getState().session?.end()} 
+        />
+      </group>
+    </group>
   );
 }
 
@@ -213,6 +475,8 @@ export function SolarSystem() {
   const cameraResetTrigger = useSpaceStore((state) => state.cameraResetTrigger);
   const showOrbitLines = useSpaceStore((state) => state.showOrbitLines);
   const isAR = useSpaceStore((state) => state.arMode !== null);
+  const xrSessionMode = useSpaceStore((state) => state.xrSessionMode);
+  const showStars = xrSessionMode !== "immersive-ar";
 
   const { camera } = useThree();
   const planetRefs = useRef<Record<string, Group | null>>({});
@@ -231,9 +495,10 @@ export function SolarSystem() {
 
   // Initialize random starting angles for planets so they don't align in a line
   useEffect(() => {
-    planetConfigs.forEach((p) => {
-      anglesRef.current[p.id] = Math.random() * Math.PI * 2;
-    });
+    const len = planetConfigs.length;
+    for (let i = 0; i < len; i++) {
+      anglesRef.current[planetConfigs[i].id] = Math.random() * Math.PI * 2;
+    }
     anglesRef.current["moon"] = Math.random() * Math.PI * 2;
   }, []);
 
@@ -260,8 +525,10 @@ export function SolarSystem() {
   useFrame((state, delta) => {
     // 1. Orbit loops (only if not paused)
     if (!isPaused) {
-      planetConfigs.forEach((p) => {
-        if (p.id === "sun") return;
+      const len = planetConfigs.length;
+      for (let i = 0; i < len; i++) {
+        const p = planetConfigs[i];
+        if (p.id === "sun") continue;
 
         // Increment orbit angle
         anglesRef.current[p.id] =
@@ -276,7 +543,7 @@ export function SolarSystem() {
         if (group) {
           group.position.set(x, 0, z);
         }
-      });
+      }
 
       // Moon local orbit around Earth
       anglesRef.current["moon"] =
@@ -291,20 +558,19 @@ export function SolarSystem() {
       }
     }
 
-    // 2. Camera target tracking and zoom LERP (always runs to allow user navigation when paused)
+    // 2. Camera target tracking and zoom LERP (zero allocations using reusable Vector3 helpers)
     if (!isAR && controlsRef.current) {
       if (selectedPlanetId) {
-        const targetPos = new Vector3();
         const selectedGroup = planetRefs.current[selectedPlanetId];
         if (selectedGroup) {
-          selectedGroup.getWorldPosition(targetPos);
+          selectedGroup.getWorldPosition(targetPosHelper);
 
-          // Smoothly track moving target by copying target position and shifting camera by delta offset
-          const oldTarget = controlsRef.current.target.clone();
-          const deltaTarget = new Vector3().subVectors(targetPos, oldTarget);
+          // Smoothly track moving target by calculating delta offset using reusable helpers
+          oldTargetHelper.copy(controlsRef.current.target);
+          deltaTargetHelper.subVectors(targetPosHelper, oldTargetHelper);
 
-          controlsRef.current.target.copy(targetPos);
-          state.camera.position.add(deltaTarget);
+          controlsRef.current.target.copy(targetPosHelper);
+          state.camera.position.add(deltaTargetHelper);
 
           // Handle the initial zoom transition exactly once upon planet selection
           if (shouldTransitionZoomRef.current) {
@@ -317,18 +583,16 @@ export function SolarSystem() {
                       ?.size || 1.0;
             const idealDistance = baseSize * 4.5 + 2.5;
 
-            const currentDistance = state.camera.position.distanceTo(targetPos);
+            const currentDistance = state.camera.position.distanceTo(targetPosHelper);
 
             // Smoothly ease camera to the ideal distance along current line of sight
-            const dir = new Vector3()
-              .subVectors(state.camera.position, targetPos)
-              .normalize();
-            const desiredCamPos = new Vector3().addVectors(
-              targetPos,
-              dir.multiplyScalar(idealDistance),
+            dirHelper.subVectors(state.camera.position, targetPosHelper).normalize();
+            desiredCamPosHelper.addVectors(
+              targetPosHelper,
+              dirHelper.multiplyScalar(idealDistance),
             );
 
-            state.camera.position.lerp(desiredCamPos, 0.08);
+            state.camera.position.lerp(desiredCamPosHelper, 0.08);
 
             // Once camera is close enough to the ideal distance, stop transition to allow free zoom/drag
             if (Math.abs(currentDistance - idealDistance) < 0.2) {
@@ -338,8 +602,7 @@ export function SolarSystem() {
         }
       } else {
         // Smoothly return controls focus back to Sun [0, 0, 0]
-        const origin = new Vector3(0, 0, 0);
-        controlsRef.current.target.lerp(origin, 0.05);
+        controlsRef.current.target.lerp(originHelper, 0.05);
       }
     }
   });
@@ -364,7 +627,7 @@ export function SolarSystem() {
       )}
 
       {/* Starfield background */}
-      {!isAR && (
+      {showStars && (
         <Stars
           radius={200}
           depth={50}
@@ -411,7 +674,7 @@ export function SolarSystem() {
           );
         })}
 
-      {/* Earth's Moon Orbit Path */}
+      {/* Planet Models & Moons */}
       {planetConfigs.map((p) => {
         if (p.id === "earth") {
           return (
@@ -425,7 +688,7 @@ export function SolarSystem() {
               <group
                 onClick={(e) => {
                   e.stopPropagation();
-                  setSelectedPlanetId("earth");
+                  setSelectedPlanetId(selectedPlanetId === "earth" ? null : "earth");
                 }}
                 onPointerOver={(e) => {
                   e.stopPropagation();
@@ -442,6 +705,17 @@ export function SolarSystem() {
                   scale={hoveredPlanetId === "earth" ? p.size * 1.06 : p.size}
                 />
                 {hoveredPlanetId === "earth" && <HoverRing size={p.size} />}
+
+                {/* Invisible Collider Mesh for VR Controller Rays */}
+                <mesh visible={false}>
+                  <sphereGeometry args={[p.size * 1.6, 16, 16]} />
+                  <meshBasicMaterial transparent opacity={0} />
+                </mesh>
+
+                {/* Holographic Info Panel in VR/AR */}
+                {isAR && selectedPlanetId === "earth" && (
+                  <XRPlanetInfoPanel planet={p.info} size={p.size} />
+                )}
               </group>
 
               {/* Local Moon Orbit Line */}
@@ -454,7 +728,7 @@ export function SolarSystem() {
                 }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setSelectedPlanetId("moon");
+                  setSelectedPlanetId(selectedPlanetId === "moon" ? null : "moon");
                 }}
                 onPointerOver={(e) => {
                   e.stopPropagation();
@@ -471,6 +745,17 @@ export function SolarSystem() {
                   scale={hoveredPlanetId === "moon" ? 0.2 * 1.08 : 0.2}
                 />
                 {hoveredPlanetId === "moon" && <HoverRing size={0.2} />}
+
+                {/* Invisible Collider Mesh for VR Controller Rays */}
+                <mesh visible={false}>
+                  <sphereGeometry args={[0.2 * 2.0, 16, 16]} />
+                  <meshBasicMaterial transparent opacity={0} />
+                </mesh>
+
+                {/* Holographic Info Panel in VR/AR */}
+                {isAR && selectedPlanetId === "moon" && (
+                  <XRPlanetInfoPanel planet={moonData} size={0.2} />
+                )}
               </group>
             </group>
           );
@@ -487,7 +772,7 @@ export function SolarSystem() {
             }}
             onClick={(e) => {
               e.stopPropagation();
-              setSelectedPlanetId(p.id);
+              setSelectedPlanetId(selectedPlanetId === p.id ? null : p.id);
             }}
             onPointerOver={(e) => {
               e.stopPropagation();
@@ -504,6 +789,17 @@ export function SolarSystem() {
               scale={hoveredPlanetId === p.id ? p.size * 1.06 : p.size}
             />
             {hoveredPlanetId === p.id && <HoverRing size={p.size} />}
+
+            {/* Invisible Collider Mesh for VR Controller Rays */}
+            <mesh visible={false}>
+              <sphereGeometry args={[p.size * 1.6, 16, 16]} />
+              <meshBasicMaterial transparent opacity={0} />
+            </mesh>
+
+            {/* Holographic Info Panel in VR/AR */}
+            {isAR && selectedPlanetId === p.id && (
+              <XRPlanetInfoPanel planet={p.info} size={p.size} />
+            )}
           </group>
         );
       })}

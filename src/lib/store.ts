@@ -1,6 +1,12 @@
 import { create } from "zustand";
 
-export type TimeSpeedOption = "realtime" | "hour" | "day" | "week" | "month" | "year";
+export type TimeSpeedOption =
+  | "realtime"
+  | "hour"
+  | "day"
+  | "week"
+  | "month"
+  | "year";
 
 interface SpaceState {
   timeSpeedOption: TimeSpeedOption;
@@ -10,6 +16,7 @@ interface SpaceState {
   showOrbitLines: boolean;
   // AR states
   arMode: "system" | "planet" | null;
+  xrSessionMode: "immersive-ar" | "immersive-vr" | "inline" | null;
   arIsPlaced: boolean;
   arHasSurface: boolean;
   arPlacedPosition: [number, number, number] | null;
@@ -17,7 +24,7 @@ interface SpaceState {
   arScale: number;
   soundEnabled: boolean;
   started: boolean;
-  
+
   setSelectedPlanetId: (id: string | null) => void;
   setTimeSpeedOption: (option: TimeSpeedOption) => void;
   setIsPaused: (isPaused: boolean) => void;
@@ -28,11 +35,14 @@ interface SpaceState {
   setArIsPlaced: (isPlaced: boolean) => void;
   setArHasSurface: (hasSurface: boolean) => void;
   setArPlacedPosition: (pos: [number, number, number] | null) => void;
-  setArPlacedQuaternion: (quat: [number, number, number, number] | null) => void;
+  setArPlacedQuaternion: (
+    quat: [number, number, number, number] | null,
+  ) => void;
   setArScale: (scale: number) => void;
   resetArPlacement: () => void;
   setSoundEnabled: (enabled: boolean) => void;
   setStarted: (started: boolean) => void;
+  setXrSessionMode: (mode: "immersive-ar" | "immersive-vr" | "inline" | null) => void;
 }
 
 export const getSpeedMultiplier = (option: TimeSpeedOption): number => {
@@ -62,6 +72,7 @@ export const useSpaceStore = create<SpaceState>((set) => ({
   showOrbitLines: true,
   // AR initial states
   arMode: null,
+  xrSessionMode: null,
   arIsPlaced: false,
   arHasSurface: false,
   arPlacedPosition: null,
@@ -73,8 +84,13 @@ export const useSpaceStore = create<SpaceState>((set) => ({
   setSelectedPlanetId: (id) => set({ selectedPlanetId: id }),
   setTimeSpeedOption: (option) => set({ timeSpeedOption: option }),
   setIsPaused: (isPaused) => set({ isPaused }),
-  resetCamera: () => set((state) => ({ cameraResetTrigger: state.cameraResetTrigger + 1, selectedPlanetId: null })),
-  toggleOrbitLines: () => set((state) => ({ showOrbitLines: !state.showOrbitLines })),
+  resetCamera: () =>
+    set((state) => ({
+      cameraResetTrigger: state.cameraResetTrigger + 1,
+      selectedPlanetId: null,
+    })),
+  toggleOrbitLines: () =>
+    set((state) => ({ showOrbitLines: !state.showOrbitLines })),
   // AR actions implementation
   setArMode: (mode) => set({ arMode: mode }),
   setArIsPlaced: (isPlaced) => set({ arIsPlaced: isPlaced }),
@@ -82,13 +98,15 @@ export const useSpaceStore = create<SpaceState>((set) => ({
   setArPlacedPosition: (pos) => set({ arPlacedPosition: pos }),
   setArPlacedQuaternion: (quat) => set({ arPlacedQuaternion: quat }),
   setArScale: (scale) => set({ arScale: scale }),
-  resetArPlacement: () => set({
-    arIsPlaced: false,
-    arPlacedPosition: null,
-    arPlacedQuaternion: null,
-    arHasSurface: false,
-    arScale: 1.0,
-  }),
+  resetArPlacement: () =>
+    set({
+      arIsPlaced: false,
+      arPlacedPosition: null,
+      arPlacedQuaternion: null,
+      arHasSurface: false,
+      arScale: 1.0,
+    }),
   setSoundEnabled: (enabled) => set({ soundEnabled: enabled }),
   setStarted: (started) => set({ started }),
+  setXrSessionMode: (mode) => set({ xrSessionMode: mode }),
 }));

@@ -3,6 +3,12 @@ import { useThree } from "@react-three/fiber";
 import { Vector3 } from "three";
 import { useSpaceStore } from "@/lib/store";
 
+// Module-scoped reusable Vector3 helpers to eliminate per-touch-event garbage creation
+const forwardHelper = new Vector3();
+const rightHelper = new Vector3();
+const deltaPosHelper = new Vector3();
+const currentPosHelper = new Vector3();
+
 export function ARGestureController() {
   const { camera } = useThree();
   const arIsPlaced = useSpaceStore((state) => state.arIsPlaced);
@@ -65,27 +71,30 @@ export function ARGestureController() {
         // Sensitivity factor to translate screen pixels to 3D world meters
         const sensitivity = 0.0035; 
 
-        // Get camera direction projected onto XZ plane
-        const forward = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-        forward.y = 0;
-        forward.normalize();
+        // Get camera direction projected onto XZ plane using reusable helpers
+        forwardHelper.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        forwardHelper.y = 0;
+        forwardHelper.normalize();
 
-        const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-        right.y = 0;
-        right.normalize();
+        rightHelper.set(1, 0, 0).applyQuaternion(camera.quaternion);
+        rightHelper.y = 0;
+        rightHelper.normalize();
 
         // Calculate delta position
-        const deltaPos = new Vector3()
-          .addScaledVector(right, dx * sensitivity)
-          .addScaledVector(forward, -dy * sensitivity); // -dy because dragging finger up moves object forward
+        deltaPosHelper
+          .set(0, 0, 0)
+          .addScaledVector(rightHelper, dx * sensitivity)
+          .addScaledVector(forwardHelper, -dy * sensitivity);
 
         // Get current position or use default
-        const currentPos = stateRef.current.arPlacedPosition 
-          ? new Vector3().fromArray(stateRef.current.arPlacedPosition)
-          : new Vector3(0, 0, 0);
+        if (stateRef.current.arPlacedPosition) {
+          currentPosHelper.fromArray(stateRef.current.arPlacedPosition);
+        } else {
+          currentPosHelper.set(0, 0, 0);
+        }
 
-        const newPos = currentPos.add(deltaPos);
-        setArPlacedPosition([newPos.x, newPos.y, newPos.z]);
+        currentPosHelper.add(deltaPosHelper);
+        setArPlacedPosition([currentPosHelper.x, currentPosHelper.y, currentPosHelper.z]);
 
         lastTouchPos.current = { x: touch.clientX, y: touch.clientY };
       } else if (e.touches.length === 2 && initialTouchDistance.current) {

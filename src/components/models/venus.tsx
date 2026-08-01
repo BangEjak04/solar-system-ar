@@ -23,7 +23,7 @@ export function VenusModel({ scale, position }: ModelProps) {
 
   useFrame((_state, delta) => {
     if (isPaused) return;
-    const rotSpeed = -0.004 * 0.5 * speedMultiplier;
+    const rotSpeed = -0.15 * speedMultiplier;
     // Venus rotates in retrograde (backward, period ~243 Earth days)
     modelRef.current.rotation.y += delta * rotSpeed;
     if (atmosphereRef.current) {

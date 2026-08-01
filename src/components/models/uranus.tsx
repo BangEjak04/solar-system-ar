@@ -20,7 +20,7 @@ export function UranusModel({ scale, position }: ModelProps) {
   useFrame((_state, delta) => {
     if (isPaused) return;
     // Uranus axial rotation (retrograde, sum axis tilt, period ~17.2 hours)
-    modelRef.current.rotation.y += delta * -1.4 * 0.5 * speedMultiplier;
+    modelRef.current.rotation.y += delta * -10.22 * 0.5 * speedMultiplier;
   });
 
   return (

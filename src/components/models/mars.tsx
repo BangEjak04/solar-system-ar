@@ -20,7 +20,7 @@ export function MarsModel({ scale, position }: ModelProps) {
   useFrame((_state, delta) => {
     if (isPaused) return;
     // Mars axial rotation (similar to Earth, period ~24.6 hours)
-    modelRef.current.rotation.y += delta * 1.0 * 0.5 * speedMultiplier;
+    modelRef.current.rotation.y += delta * 7.1 * 0.5 * speedMultiplier;
   });
 
   return (
